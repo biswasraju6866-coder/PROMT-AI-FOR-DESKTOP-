@@ -2,7 +2,10 @@ import { useEffect, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
+  BookmarkPlus,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Circle,
   Loader2,
   Play,
@@ -14,7 +17,7 @@ import {
   generatePhasePrompt,
   refinePromptText,
 } from '../lib/api';
-import { createId } from '../lib/storage';
+import { createId, MAX_SAVED_PROMPTS, trimPrompts } from '../lib/storage';
 import type {
   AppSettings,
   DevelopmentPhase,
@@ -22,8 +25,10 @@ import type {
   PhaseFeedback,
   PhaseStatus,
   ProjectRecord,
+  ProjectRule,
   TargetEnvironment,
 } from '../types/models';
+import ProjectRulesPanel from '../components/ProjectRulesPanel';
 import PromptViewer from '../components/PromptViewer';
 import VoiceInputButton from '../components/VoiceInputButton';
 
@@ -52,6 +57,8 @@ export default function WorkspaceView({
   onOpenFixForProblem,
 }: WorkspaceViewProps) {
   const [selectedPhaseId, setSelectedPhaseId] = useState<string | null>(null);
+  const [selectedPromptId, setSelectedPromptId] = useState<string | null>(null);
+  const [rulesExpanded, setRulesExpanded] = useState(true);
   const [extraInstructions, setExtraInstructions] = useState('');
   const [targetEnv, setTargetEnv] = useState<TargetEnvironment>(
     project?.targetEnvironment ?? settings.defaultEnvironment
@@ -68,12 +75,14 @@ export default function WorkspaceView({
   useEffect(() => {
     if (!project) {
       setSelectedPhaseId(null);
+      setSelectedPromptId(null);
       return;
     }
     setTargetEnv(project.targetEnvironment);
     const active =
       project.phases.find((p) => p.status !== 'completed') ?? project.phases[0] ?? null;
     setSelectedPhaseId(active?.id ?? null);
+    setSelectedPromptId(active?.activePromptId ?? null);
     setExplanation(null);
     setError(null);
   }, [project?.id]);
@@ -100,11 +109,34 @@ export default function WorkspaceView({
   const phase: DevelopmentPhase | undefined =
     project.phases.find((p) => p.id === selectedPhaseId) ?? project.phases[0];
 
+  const phasePrompts: GeneratedPrompt[] = phase
+    ? project.prompts.filter((pr) => pr.phaseId === phase.id)
+    : [];
+
   const activePrompt: GeneratedPrompt | undefined = phase
-    ? [...project.prompts]
-        .reverse()
-        .find((pr) => pr.id === phase.activePromptId || pr.phaseId === phase.id)
+    ? phasePrompts.find((pr) => pr.id === selectedPromptId) ??
+      phasePrompts.find((pr) => pr.id === phase.activePromptId) ??
+      phasePrompts[phasePrompts.length - 1]
     : undefined;
+
+  function handleSaveExtraAsRule() {
+    if (!project) return;
+    const text = extraInstructions.trim();
+    if (!text) return;
+    const newRule: ProjectRule = {
+      id: createId('rule'),
+      text,
+      enabled: true,
+      category: 'instruction',
+      createdAt: new Date().toISOString(),
+    };
+    onUpdateProject({
+      ...project,
+      rules: [...(project.rules ?? []), newRule],
+      updatedAt: new Date().toISOString(),
+    });
+    setExtraInstructions('');
+  }
 
   async function handleGeneratePrompt() {
     if (!project || !phase) return;
@@ -152,9 +184,10 @@ export default function WorkspaceView({
         ...project,
         targetEnvironment: targetEnv,
         phases: nextPhases,
-        prompts: [...project.prompts, newPrompt],
+        prompts: trimPrompts([...project.prompts, newPrompt]),
         updatedAt: new Date().toISOString(),
       });
+      setSelectedPromptId(newPrompt.id);
       setExtraInstructions('');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to generate phase prompt.');
@@ -194,9 +227,10 @@ export default function WorkspaceView({
         onUpdateProject({
           ...project,
           phases: nextPhases,
-          prompts: [...project.prompts, refinedPrompt],
+          prompts: trimPrompts([...project.prompts, refinedPrompt]),
           updatedAt: new Date().toISOString(),
         });
+        setSelectedPromptId(refinedPrompt.id);
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Prompt refinement failed.');
@@ -307,10 +341,13 @@ export default function WorkspaceView({
         ...project,
         status: allDone ? 'completed' : 'active',
         phases: updatedPhases,
-        prompts: nextPrompts,
+        prompts: trimPrompts(nextPrompts),
         customNotes: nextNotes,
         updatedAt: new Date().toISOString(),
       });
+      if (newActivePromptId) {
+        setSelectedPromptId(newActivePromptId);
+      }
       setFeedbackReport('');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not analyze development feedback.');
@@ -365,6 +402,7 @@ export default function WorkspaceView({
                   type="button"
                   onClick={() => {
                     setSelectedPhaseId(ph.id);
+                    setSelectedPromptId(ph.activePromptId ?? null);
                     setExplanation(null);
                   }}
                   className={`flex w-full items-start gap-3 px-4 py-4 text-left transition-colors ${
@@ -449,31 +487,94 @@ export default function WorkspaceView({
                 </div>
               </div>
 
+              {/* Reusable Project Rules & Instructions */}
+              <div className="glass-subsurface rounded-2xl border border-line p-4">
+                <button
+                  type="button"
+                  onClick={() => setRulesExpanded((prev) => !prev)}
+                  className="flex w-full items-center justify-between gap-2 text-left"
+                >
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-xs font-bold text-ink">
+                      Project Rules & Reusable Instructions
+                    </span>
+                    <span className="text-[11px] font-medium text-deep-teal tabular-nums">
+                      {(project.rules ?? []).filter((r) => r.enabled).length} active
+                      {project.defaultInstructions?.trim() ? ' + default notes' : ''}
+                    </span>
+                  </div>
+                  {rulesExpanded ? (
+                    <ChevronUp className="h-4 w-4 text-ink-muted" />
+                  ) : (
+                    <ChevronDown className="h-4 w-4 text-ink-muted" />
+                  )}
+                </button>
+
+                {rulesExpanded && (
+                  <div className="mt-4 border-t border-line pt-4">
+                    <ProjectRulesPanel
+                      rules={project.rules ?? []}
+                      defaultInstructions={project.defaultInstructions ?? ''}
+                      settings={settings}
+                      onUpdateSettings={onUpdateSettings}
+                      onChangeRules={(nextRules) =>
+                        onUpdateProject({
+                          ...project,
+                          rules: nextRules,
+                          updatedAt: new Date().toISOString(),
+                        })
+                      }
+                      onChangeDefaultInstructions={(text) =>
+                        onUpdateProject({
+                          ...project,
+                          defaultInstructions: text,
+                          updatedAt: new Date().toISOString(),
+                        })
+                      }
+                    />
+                  </div>
+                )}
+              </div>
+
               <div className="space-y-3 border-t border-line pt-5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <label htmlFor="extra-inst" className="text-xs font-semibold text-ink-secondary">
-                    Optional Instructions for This Prompt
+                    One-Time Instructions for This Run
                   </label>
-                  <VoiceInputButton
-                    voiceLanguage={settings.voiceLanguage}
-                    engine={settings.voiceEngine}
-                    showLangSelector={false}
-                    compact
-                    onTranscript={(spoken) =>
-                      setExtraInstructions((prev) => (prev.trim() ? `${prev.trim()} ${spoken}` : spoken))
-                    }
-                  />
+                  <div className="flex items-center gap-2">
+                    <VoiceInputButton
+                      voiceLanguage={settings.voiceLanguage}
+                      engine={settings.voiceEngine}
+                      showLangSelector={false}
+                      compact
+                      onTranscript={(spoken) =>
+                        setExtraInstructions((prev) => (prev.trim() ? `${prev.trim()} ${spoken}` : spoken))
+                      }
+                    />
+                  </div>
                 </div>
-                <input
-                  id="extra-inst"
-                  type="text"
-                  value={extraInstructions}
-                  onChange={(e) => setExtraInstructions(e.target.value)}
-                  placeholder="e.g., Add Bengali labels, keep bundle lightweight, focus on mobile layout..."
-                  className="input-studio h-10 w-full px-3.5 text-sm"
-                />
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    id="extra-inst"
+                    type="text"
+                    value={extraInstructions}
+                    onChange={(e) => setExtraInstructions(e.target.value)}
+                    placeholder="e.g., Add Bengali labels, keep bundle lightweight, focus on mobile layout..."
+                    className="input-studio h-10 min-w-[220px] flex-1 px-3.5 text-sm"
+                  />
+                  <button
+                    type="button"
+                    disabled={!extraInstructions.trim()}
+                    onClick={handleSaveExtraAsRule}
+                    title="Save this instruction to reusable project rules"
+                    className="btn-secondary-studio inline-flex h-10 items-center gap-1.5 px-3.5 text-xs font-semibold whitespace-nowrap shrink-0 disabled:opacity-45"
+                  >
+                    <BookmarkPlus className="h-3.5 w-3.5 text-deep-teal" />
+                    <span>Save as Rule</span>
+                  </button>
+                </div>
 
-                <div className="flex flex-wrap items-center gap-2.5 pt-1">
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
                   <button
                     type="button"
                     disabled={generating}
@@ -489,13 +590,51 @@ export default function WorkspaceView({
                       {generating
                         ? 'Building Validated Prompt...'
                         : activePrompt
-                        ? 'Generate Fresh Phase Prompt'
+                        ? 'Generate Another Prompt Run'
                         : 'Generate Copy-Ready Prompt'}
                     </span>
                   </button>
+
+                  <span className="text-xs text-ink-muted tabular-nums">
+                    {project.prompts.length} / {MAX_SAVED_PROMPTS} prompts saved · older auto-deleted
+                  </span>
                 </div>
               </div>
             </div>
+
+            {phasePrompts.length > 0 && (
+              <div className="card-studio-subtle flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs font-bold text-ink-secondary">
+                    Runs for Phase {String(phase.phaseNumber).padStart(2, '0')}:
+                  </span>
+                  {phasePrompts.map((pr, idx) => {
+                    const isSelected = activePrompt?.id === pr.id;
+                    return (
+                      <button
+                        key={pr.id}
+                        type="button"
+                        onClick={() => {
+                          setSelectedPromptId(pr.id);
+                          setExplanation(null);
+                        }}
+                        className={`rounded-full px-3 py-1 text-xs font-semibold tabular-nums transition-all ${
+                          isSelected
+                            ? 'btn-canva-gradient'
+                            : 'btn-secondary-studio text-ink-secondary'
+                        }`}
+                        title={`${pr.title} — ${new Date(pr.createdAt).toLocaleString()}`}
+                      >
+                        Run #{idx + 1} · {pr.kind}
+                      </button>
+                    );
+                  })}
+                </div>
+                <span className="text-[11px] text-ink-muted tabular-nums">
+                  {project.prompts.length} / {MAX_SAVED_PROMPTS} kept
+                </span>
+              </div>
+            )}
 
             {activePrompt && (
               <PromptViewer

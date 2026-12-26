@@ -435,6 +435,15 @@ app.post('/api/ai/generate-prompt', async (req: Request, res: Response) => {
         .map((i: { summary: string }) => `- ${i.summary}`)
     : [];
 
+  const activeRules = Array.isArray(project.rules)
+    ? project.rules
+        .filter((r: { enabled?: boolean; text?: string }) => r && r.enabled && typeof r.text === 'string' && r.text.trim())
+        .map((r: { category?: string; text: string }) => `- [${(r.category || 'rule').toUpperCase()}] ${r.text.trim()}`)
+    : [];
+
+  const persistentInstructions =
+    typeof project.defaultInstructions === 'string' ? project.defaultInstructions.trim() : '';
+
   const memoryContext = `
 PROJECT NAME: ${project.name}
 CATEGORY: ${project.category}
@@ -448,6 +457,8 @@ KEY DECISIONS:\n${(project.decisions || []).map((d: string) => `- ${d}`).join('\
 COMPLETED PHASES:\n${completedPhases.length ? completedPhases.join('\n') : 'None yet (this is an early phase)'}
 RECENTLY FIXED ISSUES:\n${fixedIssues.length ? fixedIssues.join('\n') : 'None'}
 CUSTOM MEMORY NOTES:\n${project.customNotes || 'None'}
+MANDATORY PROJECT RULES (MUST OBEY IN EVERY PROMPT):\n${activeRules.length ? activeRules.join('\n') : '- None defined'}
+PERSISTENT DEFAULT PROJECT INSTRUCTIONS:\n${persistentInstructions || 'None'}
 `;
 
   const langRule =
@@ -461,6 +472,7 @@ CUSTOM MEMORY NOTES:\n${project.customNotes || 'None'}
         model,
         system_instruction: `You are Prompt Master AI's Copy-Ready Prompt Generator & Quality Control Engine.
 Generate ONE independently understandable, copy-ready implementation prompt for the requested phase ONLY — never instruct the coding agent to build the entire project at once, and never break or overwrite previously completed work.
+Strictly embed and honor every MANDATORY PROJECT RULE and PERSISTENT DEFAULT PROJECT INSTRUCTION supplied by the user — especially inside Section 5 (Implementation Instructions), Section 6 (Technical Requirements), and Section 9 (Restrictions & Non-Destructive Guardrails).
 
 The promptText MUST contain all 12 numbered sections clearly labeled:
 1. Project Context
@@ -479,7 +491,7 @@ The promptText MUST contain all 12 numbered sections clearly labeled:
 Also run the Quality Control Engine across 9 checks (Objective clarity, Context completeness, Technical specificity, Dependencies identified, Clear file modifications, Testing instructions, Measurable acceptance criteria, Non-destructive safety, Environment suitability for ${targetEnvironment}). If any weakness would exist, fix it BEFORE returning promptText.
 Avoid vague instructions like "make it better" or "add nice styling". Be concrete and surgical.
 ${langRule}`,
-        input: `${memoryContext}\n\nACTIVE PHASE TO GENERATE PROMPT FOR:\nPhase ${phase.phaseNumber}: ${phase.name}\nObjective: ${phase.objective}\nTasks:\n${(phase.tasks || []).map((t: string) => `- ${t}`).join('\n')}\nExpected Output: ${phase.expectedOutput}\nDependencies: ${(phase.dependencies || []).join(', ') || 'None'}\nCompletion Criteria:\n${(phase.completionCriteria || []).map((c: string) => `- ${c}`).join('\n')}\n\nExtra User Instructions:\n${extraInstructions || 'None'}`,
+        input: `${memoryContext}\n\nACTIVE PHASE TO GENERATE PROMPT FOR:\nPhase ${phase.phaseNumber}: ${phase.name}\nObjective: ${phase.objective}\nTasks:\n${(phase.tasks || []).map((t: string) => `- ${t}`).join('\n')}\nExpected Output: ${phase.expectedOutput}\nDependencies: ${(phase.dependencies || []).join(', ') || 'None'}\nCompletion Criteria:\n${(phase.completionCriteria || []).map((c: string) => `- ${c}`).join('\n')}\n\nOne-Time Run Instructions (for this prompt generation):\n${extraInstructions || 'None'}`,
         response_format: {
           type: 'text',
           mime_type: 'application/json',
@@ -594,10 +606,17 @@ app.post('/api/ai/analyze-error', async (req: Request, res: Response) => {
     ],
   };
 
+  const projectRulesText = project && Array.isArray(project.rules)
+    ? project.rules
+        .filter((r: { enabled?: boolean; text?: string }) => r && r.enabled && typeof r.text === 'string' && r.text.trim())
+        .map((r: { category?: string; text: string }) => `- [${(r.category || 'rule').toUpperCase()}] ${r.text.trim()}`)
+        .join('\n')
+    : '';
+
   const contextBlock = project
     ? `Project: ${project.name} (${project.category})\nOriginal Idea: ${project.originalIdea}\nTech Stack: ${(project.selectedTechStack || []).join(', ')}\nArchitecture: ${project.architectureOverview || 'N/A'}\nCurrent Phase: ${
         (project.phases || []).find((p: { status: string }) => p.status !== 'completed')?.name || 'Maintenance'
-      }\nRecent Decisions: ${(project.decisions || []).join('; ')}`
+      }\nRecent Decisions: ${(project.decisions || []).join('; ')}\nMandatory Project Rules:\n${projectRulesText || 'None'}\nPersistent Instructions: ${project.defaultInstructions || 'None'}`
     : 'Standalone troubleshooting session (no project linked).';
 
   const langRule =

@@ -110,6 +110,17 @@ export function buildProjectContextMarkdown(project: ProjectRecord): string {
     '## Custom Project Notes',
     project.customNotes || 'None',
     '',
+    '## Project Rules & Reusable Instructions',
+    project.rules && project.rules.filter((r) => r.enabled).length
+      ? project.rules
+          .filter((r) => r.enabled)
+          .map((r) => `- [${r.category.toUpperCase()}] ${r.text}`)
+          .join('\n')
+      : '- No active rules configured.',
+    ...(project.defaultInstructions?.trim()
+      ? ['', '### Persistent Default Instructions', project.defaultInstructions.trim()]
+      : []),
+    '',
   ];
 
   return lines.join('\n');

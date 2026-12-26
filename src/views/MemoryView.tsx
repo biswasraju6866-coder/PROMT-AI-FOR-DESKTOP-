@@ -6,6 +6,7 @@ import {
   slugifyFilename,
 } from '../lib/exporters';
 import type { AppSettings, ProjectRecord } from '../types/models';
+import ProjectRulesPanel from '../components/ProjectRulesPanel';
 import VoiceInputButton from '../components/VoiceInputButton';
 
 interface MemoryViewProps {
@@ -26,6 +27,7 @@ export default function MemoryView({
   const [databaseNotes, setDatabaseNotes] = useState('');
   const [decisionsText, setDecisionsText] = useState('');
   const [customNotes, setCustomNotes] = useState('');
+  const [defaultInstructions, setDefaultInstructions] = useState('');
   const [savedNotice, setSavedNotice] = useState(false);
 
   useEffect(() => {
@@ -35,6 +37,7 @@ export default function MemoryView({
     setDatabaseNotes(project.databaseSchemaNotes);
     setDecisionsText(project.decisions.join('\n'));
     setCustomNotes(project.customNotes);
+    setDefaultInstructions(project.defaultInstructions ?? '');
     setSavedNotice(false);
   }, [project?.id]);
 
@@ -58,6 +61,7 @@ export default function MemoryView({
         .map((line) => line.trim())
         .filter(Boolean),
       customNotes: customNotes.trim(),
+      defaultInstructions: defaultInstructions.trim(),
       updatedAt: new Date().toISOString(),
     });
     setSavedNotice(true);
@@ -116,6 +120,30 @@ export default function MemoryView({
             <span>{savedNotice ? 'Saved' : 'Save Memory'}</span>
           </button>
         </div>
+      </div>
+
+      <div className="card-studio p-6 sm:p-7">
+        <ProjectRulesPanel
+          rules={project.rules ?? []}
+          defaultInstructions={defaultInstructions}
+          settings={settings}
+          onUpdateSettings={onUpdateSettings}
+          onChangeRules={(nextRules) =>
+            onUpdateProject({
+              ...project,
+              rules: nextRules,
+              updatedAt: new Date().toISOString(),
+            })
+          }
+          onChangeDefaultInstructions={(text) => {
+            setDefaultInstructions(text);
+            onUpdateProject({
+              ...project,
+              defaultInstructions: text,
+              updatedAt: new Date().toISOString(),
+            });
+          }}
+        />
       </div>
 
       <div className="card-studio space-y-5 p-6 sm:p-7">

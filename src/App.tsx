@@ -13,7 +13,12 @@ import {
   X,
 } from 'lucide-react';
 import FloatingWidget from './components/FloatingWidget';
-import { createId, loadWorkspaceStore, saveWorkspaceStore } from './lib/storage';
+import {
+  createId,
+  loadWorkspaceStore,
+  saveWorkspaceStore,
+  trimPrompts,
+} from './lib/storage';
 import type {
   ActiveRoute,
   AppSettings,
@@ -67,9 +72,15 @@ export default function App() {
   }
 
   function updateProject(updated: ProjectRecord) {
+    const normalized: ProjectRecord = {
+      ...updated,
+      rules: Array.isArray(updated.rules) ? updated.rules : [],
+      defaultInstructions: updated.defaultInstructions ?? '',
+      prompts: trimPrompts(updated.prompts),
+    };
     setStore((prev) => ({
       ...prev,
-      projects: prev.projects.map((p) => (p.id === updated.id ? updated : p)),
+      projects: prev.projects.map((p) => (p.id === normalized.id ? normalized : p)),
     }));
   }
 
@@ -95,6 +106,9 @@ export default function App() {
       ...src,
       id: createId('proj'),
       name: `${src.name} (Copy)`,
+      rules: Array.isArray(src.rules) ? src.rules.map((r) => ({ ...r })) : [],
+      defaultInstructions: src.defaultInstructions ?? '',
+      prompts: trimPrompts(src.prompts),
       createdAt: now,
       updatedAt: now,
     };
@@ -136,6 +150,10 @@ export default function App() {
     const imported: ProjectRecord = {
       ...project,
       id: createId('proj'),
+      rules: Array.isArray(project.rules) ? project.rules : [],
+      defaultInstructions:
+        typeof project.defaultInstructions === 'string' ? project.defaultInstructions : '',
+      prompts: trimPrompts(Array.isArray(project.prompts) ? project.prompts : []),
       updatedAt: now,
     };
     setStore((prev) => ({

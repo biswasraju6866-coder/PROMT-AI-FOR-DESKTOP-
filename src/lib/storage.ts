@@ -105,6 +105,30 @@ function createStarterProject(): ProjectRecord {
     ],
     customNotes:
       'Generated from the initial Prompt Master AI specification. Use the Workspace view to generate copy-ready prompts phase by phase.',
+    rules: [
+      {
+        id: 'rule-starter-1',
+        text: 'Never overwrite existing working features or user data; prefer minimal, targeted edits.',
+        enabled: true,
+        category: 'constraint',
+        createdAt: now,
+      },
+      {
+        id: 'rule-starter-2',
+        text: 'Keep all Gemini API and audio calls off the main UI thread so the floating widget never freezes.',
+        enabled: true,
+        category: 'rule',
+        createdAt: now,
+      },
+      {
+        id: 'rule-starter-3',
+        text: 'Include concise testing steps and acceptance criteria at the end of every prompt.',
+        enabled: true,
+        category: 'instruction',
+        createdAt: now,
+      },
+    ],
+    defaultInstructions: '',
     phases: [
       {
         id: 'phase-01',
@@ -239,6 +263,24 @@ function createStarterProject(): ProjectRecord {
   };
 }
 
+export const MAX_SAVED_PROMPTS = 10;
+
+export function trimPrompts<T extends { createdAt?: string }>(prompts: T[]): T[] {
+  if (!Array.isArray(prompts)) return [];
+  if (prompts.length <= MAX_SAVED_PROMPTS) return prompts;
+  return prompts.slice(-MAX_SAVED_PROMPTS);
+}
+
+function normalizeProject(p: ProjectRecord): ProjectRecord {
+  return {
+    ...p,
+    rules: Array.isArray(p.rules) ? p.rules : [],
+    defaultInstructions: typeof p.defaultInstructions === 'string' ? p.defaultInstructions : '',
+    prompts: trimPrompts(Array.isArray(p.prompts) ? p.prompts : []),
+    issues: Array.isArray(p.issues) ? p.issues : [],
+  };
+}
+
 export function loadWorkspaceStore(): WorkspaceStore {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
@@ -252,7 +294,9 @@ export function loadWorkspaceStore(): WorkspaceStore {
       };
     }
     const parsed = JSON.parse(raw) as Partial<WorkspaceStore>;
-    const projects = Array.isArray(parsed.projects) ? parsed.projects : [];
+    const projects = Array.isArray(parsed.projects)
+      ? parsed.projects.map(normalizeProject)
+      : [];
     const activeProjectId =
       parsed.activeProjectId && projects.some((p) => p.id === parsed.activeProjectId)
         ? parsed.activeProjectId
@@ -280,7 +324,14 @@ export function loadWorkspaceStore(): WorkspaceStore {
 
 export function saveWorkspaceStore(store: WorkspaceStore): void {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(store));
+    const trimmedStore: WorkspaceStore = {
+      ...store,
+      projects: store.projects.map((p) => ({
+        ...p,
+        prompts: trimPrompts(p.prompts),
+      })),
+    };
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(trimmedStore));
   } catch {
     // Gracefully skip if storage quota is full
   }

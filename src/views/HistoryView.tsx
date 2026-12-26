@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Check, Copy, Download, Search } from 'lucide-react';
 import type { GeneratedPrompt, ProjectRecord } from '../types/models';
+import { MAX_SAVED_PROMPTS } from '../lib/storage';
 import {
   copyToClipboard,
   downloadTextFile,
@@ -60,7 +61,7 @@ export default function HistoryView({ projects, activeProjectId }: HistoryViewPr
         <div>
           <h1 className="text-3xl font-bold tracking-tight text-ink">Prompt History</h1>
           <p className="mt-1.5 text-sm text-ink-muted">
-            Inspect, search, re-copy, and export every generated phase, refined, and fix prompt.
+            Only the last <span className="font-semibold text-deep-teal tabular-nums">{MAX_SAVED_PROMPTS}</span> prompts per project are saved — older prompts are automatically removed.
           </p>
         </div>
 
@@ -131,6 +132,12 @@ export default function HistoryView({ projects, activeProjectId }: HistoryViewPr
           <option value="fix">Fix prompts</option>
           <option value="refined">Refined prompts</option>
         </select>
+
+        <span className="ml-auto text-xs font-medium text-ink-muted tabular-nums">
+          {scope === 'active' && activeProject
+            ? `${activeProject.prompts.length} / ${MAX_SAVED_PROMPTS} saved`
+            : `${entries.length} showing (max ${MAX_SAVED_PROMPTS} per project)`}
+        </span>
       </div>
 
       {entries.length === 0 ? (

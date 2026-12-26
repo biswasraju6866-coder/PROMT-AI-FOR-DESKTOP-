@@ -119,6 +119,16 @@ export interface ErrorIssue {
   createdAt: string;
 }
 
+export type RuleCategory = 'rule' | 'instruction' | 'constraint' | 'style';
+
+export interface ProjectRule {
+  id: string;
+  text: string;
+  enabled: boolean;
+  category: RuleCategory;
+  createdAt: string;
+}
+
 export interface ProjectRecord {
   id: string;
   name: string;
@@ -137,6 +147,8 @@ export interface ProjectRecord {
   decisions: string[];
   keyRisks: string[];
   customNotes: string;
+  rules: ProjectRule[];
+  defaultInstructions: string;
   phases: DevelopmentPhase[];
   prompts: GeneratedPrompt[];
   issues: ErrorIssue[];

@@ -7,6 +7,7 @@ import type {
   AppSettings,
   PlanResponse,
   ProjectRecord,
+  ProjectRule,
   TargetEnvironment,
 } from '../types/models';
 import VoiceInputButton from '../components/VoiceInputButton';
@@ -55,6 +56,7 @@ export default function NewProjectView({
 }: NewProjectViewProps) {
   const [step, setStep] = useState<'idea' | 'clarify' | 'plan'>('idea');
   const [idea, setIdea] = useState('');
+  const [initialRulesText, setInitialRulesText] = useState('');
   const [interimText, setInterimText] = useState('');
   const [targetEnvironment, setTargetEnvironment] = useState<TargetEnvironment>(
     settings.defaultEnvironment
@@ -132,6 +134,18 @@ export default function NewProjectView({
   function handleSaveProject() {
     if (!analysis || !plan) return;
     const now = new Date().toISOString();
+    const parsedRules: ProjectRule[] = initialRulesText
+      .split('\n')
+      .map((line) => line.trim())
+      .filter(Boolean)
+      .map((text) => ({
+        id: createId('rule'),
+        text,
+        enabled: true,
+        category: 'rule',
+        createdAt: now,
+      }));
+
     const project: ProjectRecord = {
       id: createId('proj'),
       name: analysis.projectName,
@@ -153,6 +167,8 @@ export default function NewProjectView({
       decisions: plan.decisions,
       keyRisks: analysis.keyRisks,
       customNotes: '',
+      rules: parsedRules,
+      defaultInstructions: '',
       phases: plan.phases.map((p, idx) => ({
         id: createId('phase'),
         phaseNumber: p.phaseNumber || idx + 1,
@@ -264,6 +280,33 @@ export default function NewProjectView({
                 <option value="mixed">Mixed English & Bengali</option>
               </select>
             </div>
+          </div>
+
+          <div className="border-t border-line pt-5">
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+              <label htmlFor="initial-rules" className="text-xs font-semibold text-ink-secondary">
+                Optional Project Rules & Standing Instructions (one per line)
+              </label>
+              <VoiceInputButton
+                voiceLanguage={settings.voiceLanguage}
+                engine={settings.voiceEngine}
+                showLangSelector={false}
+                compact
+                onTranscript={(spoken) =>
+                  setInitialRulesText((prev) =>
+                    prev.trim() ? `${prev.trim()}\n${spoken}` : spoken
+                  )
+                }
+              />
+            </div>
+            <textarea
+              id="initial-rules"
+              rows={3}
+              value={initialRulesText}
+              onChange={(e) => setInitialRulesText(e.target.value)}
+              placeholder="e.g., Always use Bengali UI labels&#10;Never remove existing features&#10;Keep prompts modular and ready for multiple runs"
+              className="input-studio w-full p-3.5 text-xs leading-relaxed"
+            />
           </div>
 
           <div className="border-t border-line pt-5">
