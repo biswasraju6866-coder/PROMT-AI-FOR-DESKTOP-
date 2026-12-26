@@ -1,0 +1,6 @@
+{
+  "name": "Prompt Master AI",
+  "description": "Your AI Automation Architect — continuous phase-wise prompt engineering engine, project memory manager, voice typing assistant, and error analysis workspace powered by Gemini.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
